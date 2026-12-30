@@ -777,7 +777,7 @@ def _make_root_resolver(class_name: str, definitions: dict, strawberry_types: di
 
         :return: Data-node objects ready for Strawberry field resolution.
         """
-        records = GraphSchema.get_data_nodes_of_class(class_name=class_name)
+        records = GraphSchema.get_data_nodes_of_class(class_name=class_name, identify_by_label=True)
         # GraphSchema returns a list of dictionaries. Each dictionary contains
         # ordinary node properties plus internal metadata such as _internal_id
         # and _node_labels. _adapt_data_records copies only the selected public

@@ -3831,38 +3831,50 @@ class GraphSchema:
 
 
     @classmethod
-    def get_data_nodes_of_class(cls, class_name :str, hide_schema=True) -> [dict]:
+    def get_data_nodes_of_class(cls, class_name :str, hide_schema=True, identify_by_label=False) -> [dict]:
         """
-        Return all the values stored at all the Data Nodes of the specified Class.
-        Each values comprises all the node fields, the internal database ID and the node labels.
+        Return all the properties stored at all the Data Nodes of the specified Class.
+        Each returned record comprises all the node fields, plus the internal database ID and the node labels.
 
-        EXAMPLE: [{'year': 2023, 'make': 'Ford', '_internal_id': 123, '_node_labels': ['Motor Vehicle']},
-                  {'year': 2013, 'make': 'Toyota', '_internal_id': 4, '_node_labels': ['Motor Vehicle']}
+        EXAMPLE: [{'year': 2023, 'make': 'Ford',   '_internal_id': 12, '_node_labels': ['Motor Vehicle']},
+                  {'year': 2013, 'make': 'Toyota', '_internal_id': 44, '_node_labels': ['Motor Vehicle']}
                  ]
 
         :param class_name:  The name of a Class in the Schema
         :param hide_schema: [OPTIONAL] By default (True),
                                 the special schema field `_CLASS` is omitted from the results
+        :param identify_by_label:
+                            [OPTIONAL] If True, the data nodes are resolved by their label (matching `class_name`)
+                                rather than by the special Schema property "_CLASS".  Default: False
         :return:            A (possibly-empty) list of dicts; each list item contains data from a node
         """
         #TODO: add new arguments `clause` (eg, "dn.root <> true OR dn.root is NULL"),
-        #      `fields` and `order_by` (eg "toLower(dn.name)")
+        #      `fields` and `order_by` (eg "toLower(dn.name)" if dn.name is a string value)
         # TODO: offer the option of returning some or all of the fields
         # TODO: offer to optionally pass a label?
         # TODO: offer options to select only some nodes
 
         cls.assert_valid_class_name(class_name)
 
-        q = '''
-            MATCH (dn {_CLASS: $class_name})
-            RETURN dn
-            '''
+        if identify_by_label:
+            q = f'''
+                MATCH (dn :`{class_name}`)
+                RETURN dn
+                '''
+        else:
+            q = '''
+                MATCH (dn {_CLASS: $class_name})
+                RETURN dn
+                '''
+
         node_list = cls.db.query_extended(q, data_binding={"class_name": class_name}, flatten=True)
 
         if not hide_schema:
             return node_list
 
-        filtered_list = [{k: v for k, v in d.items() if k != '_CLASS'} for d in node_list]
+        # Strip off the special '_CLASS' property from each record
+        filtered_list = [{k: v for k, v in d.items() if k != '_CLASS'}
+                                                        for d in node_list]
         return filtered_list
 
 

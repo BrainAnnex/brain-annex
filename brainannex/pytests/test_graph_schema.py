@@ -2327,9 +2327,12 @@ def test_get_data_nodes_of_class(db):
     assert result == []
 
     # Add a generic database node that is NOT a Data Node (with same label)
-    db.create_node(labels="Car", properties={"make": "BMW", "color": "red"})
+    car_0_id = db.create_node(labels="Car", properties={"make": "BMW", "color": "red"})
     result = GraphSchema.get_data_nodes_of_class(class_name="Car")
     assert result == []
+
+    result = GraphSchema.get_data_nodes_of_class(class_name="Car", identify_by_label=True)
+    assert result == [{'color': 'red', 'make': 'BMW', '_internal_id': car_0_id, '_node_labels': ['Car']}]
 
     # Create a data node without uri field
     db_id_car1 = GraphSchema.create_data_node(class_name="Car", properties={"make": "Toyota", "color": "white"})

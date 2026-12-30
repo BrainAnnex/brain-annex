@@ -240,6 +240,15 @@ def test_extract_node_neighborhood(db):
 
 
 
+def test_extract_website_title():
+    result = DataManager.extract_website_title(url="google.com")
+    assert "google" in result.lower()       # Not guaranteed to work!
+
+    #print(DataManager.extract_website_title(url="facebook.com"))
+    print(DataManager.extract_website_title(url="https://www.whitehouse.gov"))
+    print(DataManager.extract_website_title(url="www.math.toronto.edu/selick/B44.pdf"))
+
+
 def test_get_filtered(db):
     db.empty_dbase()
 
