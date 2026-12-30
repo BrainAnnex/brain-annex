@@ -14,6 +14,7 @@ import os
 import shutil
 import requests
 import html
+import fitz                             # For PDF parsing
 from datetime import datetime
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -1640,11 +1641,11 @@ class DataManager:
 
         #MAX_BYTES = 512 * 1024       # 512 KB
         body = bytearray()
-        content_type = ""
+        #content_type = ""
 
 
-        status_code = None
-        final_url = url
+        #status_code = None
+        #final_url = url
 
         try:
             with requests.get(
@@ -1655,9 +1656,9 @@ class DataManager:
                 allow_redirects=True
             ) as response:
 
-                status_code = response.status_code
+                #status_code = response.status_code
                 final_url = response.url
-                content_type = response.headers.get("Content-Type", "") # TODO: this gets over-written!
+                #content_type = response.headers.get("Content-Type", "")
 
                 content_type = (
                     response.headers.get("Content-Type", "")
@@ -1687,62 +1688,6 @@ class DataManager:
                 f"Unable to retrieve website at {url}: {ex}"
             ) from ex
 
-
-
-
-        """
-        try:
-            with requests.get(
-                url,
-                headers=headers,
-                timeout=(5, 15),      # Connection timeout, read timeout
-                stream=True,
-                allow_redirects=True
-            ) as response:
-
-                content_type = (
-                    response.headers.get("Content-Type", "")
-                    .split(";")[0].strip().lower()
-                )
-                
-                is_pdf = (
-                    content_type == "application/pdf"
-                    or urlsplit(response.url).path.lower().endswith(".pdf")
-                )
-                
-                max_bytes = MAX_PDF_BYTES if is_pdf else MAX_HTML_BYTES
-
-                response.raise_for_status()     # More general than requiring an exact status code of 200
-
-                #content_type = response.headers.get("Content-Type", "")
-
-                for chunk in response.iter_content(chunk_size=16 * 1024):
-                    if not chunk:
-                        continue
-                
-                    remaining = max_bytes - len(body)
-                
-                    if len(chunk) > remaining:
-                        if is_pdf:
-                            raise Exception(
-                                f"PDF exceeds the maximum permitted download size "
-                                f"of {MAX_PDF_BYTES} bytes: {response.url}"
-                            )
-                
-                        body.extend(chunk[:remaining])
-                        break
-                
-                    body.extend(chunk)
-
-        except requests.RequestException as ex:
-            #print("HTTP status:", status_code)
-            #print("Final URL:", final_url)
-            print("Content type:", content_type)
-            print(bytes(body[:1000]))
-            raise Exception(
-                f"extract_website_title(): Unable to retrieve website at {url}: {ex}"
-            ) from ex
-        """
 
         # Decode the downloaded HTML, respecting an explicitly specified
         # character encoding when available
@@ -1782,10 +1727,9 @@ class DataManager:
             page_html = raw_body.decode("utf-8", errors="replace")
 
 
-        # START OF PDF DIAGNOSTIC
+        # START OF PDF DIAGNOSTICS
+        """
         print("len(raw_body): ", len(raw_body))
-
-        import fitz
 
         pdf = fitz.open(stream=raw_body, filetype="pdf")
 
@@ -1797,7 +1741,9 @@ class DataManager:
         print(repr(pdf[0].get_text("text")[:500]))
 
         pdf.close()
-        # END OF PDF DIAGNOSTIC
+        # END OF PDF DIAGNOSTICS
+        """
+
 
 
         # Parse the available HTML
@@ -1813,22 +1759,55 @@ class DataManager:
             return re.sub(r"\s+", " ", value).strip()
 
 
-        # 1. First, attempt to extract a standard HTML title (our first extraction priority)
-        title = normalize_title("".join(parser.title_parts))
+        title = ""
 
-        # 2-4. Metadata alternatives
-        if not title:
-            for meta_name in ("og:title", "twitter:title", "title"):
-                candidate = parser.meta_titles.get(meta_name, "")
+        # Detect PDFs by HTTP content type, file signature, or URL extension.
+        is_pdf = (
+            content_type == "application/pdf"
+            or b"%PDF-" in raw_body[:1024]
+            or urlsplit(final_url).path.lower().endswith(".pdf")
+        )
 
-                if candidate:
-                    title = normalize_title(candidate)
-                    if title:
-                        break
+        if is_pdf:
+            pdf = fitz.open(stream=raw_body, filetype="pdf")    # Note: PyCharm complains about the "open" but it's fine
 
-        # 5. Last resort: first heading
-        if not title:
-            title = normalize_title("".join(parser.h1_parts))
+            try:
+                metadata = pdf.metadata or {}
+                title = normalize_title(metadata.get("title"))
+
+                if not title and pdf.page_count:
+                    # If the PDF has no embedded title, fall back to the first nonempty line of its first page
+                    lines = pdf[0].get_text("text").splitlines()
+                    title = next(
+                        (normalize_title(line) for line in lines if normalize_title(line)),
+                        ""
+                    )
+
+            finally:
+                pdf.close()
+
+        else:
+            # Put your EXISTING HTML decoding and HTMLParser code here.
+            # This includes the <title>, Open Graph, Twitter metadata,
+            # generic metadata, and <h1> extraction.
+            ...
+            # 1. First, attempt to extract a standard HTML title (our first extraction priority)
+            title = normalize_title("".join(parser.title_parts))
+
+            # 2-4. Metadata alternatives
+            if not title:
+                for meta_name in ("og:title", "twitter:title", "title"):
+                    candidate = parser.meta_titles.get(meta_name, "")
+
+                    if candidate:
+                        title = normalize_title(candidate)
+                        if title:
+                            break
+
+            # 5. Last resort: first heading
+            if not title:
+                title = normalize_title("".join(parser.h1_parts))
+
 
         if not title:
             raise Exception(
