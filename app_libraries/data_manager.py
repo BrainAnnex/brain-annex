@@ -1635,10 +1635,62 @@ class DataManager:
         }
 
         # Retrieve a bounded portion of the webpage (to prevent unnecessarily large responses from being downloaded)
-        MAX_BYTES = 512 * 1024       # 512 KB
+        MAX_HTML_BYTES = 512 * 1024       # 512 KB
+        MAX_PDF_BYTES = 20 * 1024 * 1024  # 20 MB
+
+        #MAX_BYTES = 512 * 1024       # 512 KB
         body = bytearray()
         content_type = ""
 
+
+        status_code = None
+        final_url = url
+
+        try:
+            with requests.get(
+                url,
+                headers=headers,
+                timeout=(5, 15),
+                stream=True,
+                allow_redirects=True
+            ) as response:
+
+                status_code = response.status_code
+                final_url = response.url
+                content_type = response.headers.get("Content-Type", "") # TODO: this gets over-written!
+
+                content_type = (
+                    response.headers.get("Content-Type", "")
+                    .split(";")[0].strip().lower()
+                )
+
+                is_pdf = (
+                    content_type == "application/pdf"
+                    or urlsplit(response.url).path.lower().endswith(".pdf")
+                )
+
+                max_bytes = MAX_PDF_BYTES if is_pdf else MAX_HTML_BYTES
+
+
+                for chunk in response.iter_content(chunk_size=16 * 1024):
+                    if not chunk:
+                        continue
+
+                    remaining = max_bytes - len(body)
+                    body.extend(chunk[:remaining])
+
+                    if len(body) >= max_bytes:
+                        break
+
+        except requests.RequestException as ex:
+            raise Exception(
+                f"Unable to retrieve website at {url}: {ex}"
+            ) from ex
+
+
+
+
+        """
         try:
             with requests.get(
                 url,
@@ -1648,19 +1700,39 @@ class DataManager:
                 allow_redirects=True
             ) as response:
 
+                content_type = (
+                    response.headers.get("Content-Type", "")
+                    .split(";")[0].strip().lower()
+                )
+                
+                is_pdf = (
+                    content_type == "application/pdf"
+                    or urlsplit(response.url).path.lower().endswith(".pdf")
+                )
+                
+                max_bytes = MAX_PDF_BYTES if is_pdf else MAX_HTML_BYTES
+
                 response.raise_for_status()     # More general than requiring an exact status code of 200
 
-                content_type = response.headers.get("Content-Type", "")
+                #content_type = response.headers.get("Content-Type", "")
 
                 for chunk in response.iter_content(chunk_size=16 * 1024):
                     if not chunk:
                         continue
-
-                    remaining = MAX_BYTES - len(body)
-                    body.extend(chunk[:remaining])
-
-                    if len(body) >= MAX_BYTES:
+                
+                    remaining = max_bytes - len(body)
+                
+                    if len(chunk) > remaining:
+                        if is_pdf:
+                            raise Exception(
+                                f"PDF exceeds the maximum permitted download size "
+                                f"of {MAX_PDF_BYTES} bytes: {response.url}"
+                            )
+                
+                        body.extend(chunk[:remaining])
                         break
+                
+                    body.extend(chunk)
 
         except requests.RequestException as ex:
             #print("HTTP status:", status_code)
@@ -1670,7 +1742,7 @@ class DataManager:
             raise Exception(
                 f"extract_website_title(): Unable to retrieve website at {url}: {ex}"
             ) from ex
-
+        """
 
         # Decode the downloaded HTML, respecting an explicitly specified
         # character encoding when available
@@ -1708,6 +1780,24 @@ class DataManager:
             page_html = raw_body.decode(encoding, errors="replace")
         except LookupError:
             page_html = raw_body.decode("utf-8", errors="replace")
+
+
+        # START OF PDF DIAGNOSTIC
+        print("len(raw_body): ", len(raw_body))
+
+        import fitz
+
+        pdf = fitz.open(stream=raw_body, filetype="pdf")
+
+        print("Number of pages:", pdf.page_count)
+        print("Standard metadata:", pdf.metadata)
+        print("XMP metadata:", pdf.get_xml_metadata())
+
+        print("First-page text:")
+        print(repr(pdf[0].get_text("text")[:500]))
+
+        pdf.close()
+        # END OF PDF DIAGNOSTIC
 
 
         # Parse the available HTML

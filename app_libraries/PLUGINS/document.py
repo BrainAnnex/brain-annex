@@ -125,6 +125,8 @@ class Document:
         Using pyMupdf, parse the given PDF document, and extract all its text;
         then assemble and return a set of "non-trivial" unique words in the text
 
+        :param full_file_name:
+
         :return:        A list of unique words
         """
         doc = fitz.open(full_file_name)     # Note: PyCharm complains about the "open" but it's fine
