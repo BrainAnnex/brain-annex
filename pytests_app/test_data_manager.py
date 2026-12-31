@@ -241,20 +241,33 @@ def test_extract_node_neighborhood(db):
 
 
 def test_extract_website_title():
-    result = DataManager.extract_website_title(url="google.com")
-    assert "google" in result.lower()       # Not guaranteed to work!
 
+    result = DataManager.extract_website_title(url="google.com")
+    assert "google" in result.lower()       # Subject to change - not guaranteed to work!
+
+    """
+    The following tests currently yield:
+        Error
+        The White House
+        ChaosBook.org
+        Differential Equations I
+        Chaos Theory
+        Nonlinear Dynamics and Chaos
+    """
+    """
     print(DataManager.extract_website_title(url="facebook.com"))
     print(DataManager.extract_website_title(url="https://www.whitehouse.gov"))
 
     test_pdf_urls = ["https://chaosbook.org/chapters/ChaosBook.pdf",
                      "www.math.toronto.edu/selick/B44.pdf",
-                     "https://cdn.mises.org/Chaos%20Theory_2.pdf"]
+                     "https://cdn.mises.org/Chaos%20Theory_2.pdf",
+                     "https://www.biodyn.ro/course/literatura/Nonlinear_Dynamics_and_Chaos_2018_Steven_H._Strogatz.pdf"]
 
     for item in test_pdf_urls:
         print(DataManager.extract_website_title(url=item))
 
-    #print(DataManager.extract_website_title(url="https://www.biodyn.ro/course/literatura/Nonlinear_Dynamics_and_Chaos_2018_Steven_H._Strogatz.pdf"))
+    #print(DataManager.extract_website_title(url=""))
+    """
 
 
 
