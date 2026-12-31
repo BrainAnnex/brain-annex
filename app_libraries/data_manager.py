@@ -1521,7 +1521,7 @@ class DataManager:
 
 
     @classmethod
-    def extract_website_title(cls, url: str) -> str:
+    def extract_website_title_ABANDONED_INTERIM_VERSION(cls, url: str) -> str:
         """
         Retrieve the title of a remote webpage, given its URL.
 
@@ -1639,13 +1639,7 @@ class DataManager:
         MAX_HTML_BYTES = 512 * 1024       # 512 KB
         MAX_PDF_BYTES = 20 * 1024 * 1024  # 20 MB
 
-        #MAX_BYTES = 512 * 1024       # 512 KB
         body = bytearray()
-        #content_type = ""
-
-
-        #status_code = None
-        #final_url = url
 
         try:
             with requests.get(
@@ -1817,6 +1811,271 @@ class DataManager:
         return title
 
 
+
+    @classmethod
+    def extract_website_title(cls, url: str) -> str:
+        """
+        Retrieve the title of a remote webpage, given its URL.
+
+        Extraction priority:
+            1. <title>...</title>
+            2. <meta property="og:title" content="...">
+            3. <meta name="twitter:title" content="...">
+            4. <meta name="title" content="...">
+            5. First <h1>...</h1> as a last resort
+
+        The download is subject to a size limit,
+        and the request has connection and read timeouts.
+
+        :param url:
+            URL of the website whose title we want to fetch (e.g. "https://brainannex.org")
+            A missing scheme is assumed to mean HTTPS.
+
+        :return:
+                The "Title" of the website.
+                In case unable to locate the web page, or unable to extract its Title,
+                raise an Exception
+        """
+
+        # Validate and normalize the URL
+        if not isinstance(url, str) or not url.strip():
+            raise Exception("extract_website_title(): A non-empty URL must be supplied")
+
+        url = url.strip()
+        parsed_url = urlsplit(url)
+
+        if not parsed_url.scheme:
+            url = "https://" + url          # A missing scheme is assumed to mean HTTPS
+            parsed_url = urlsplit(url)
+
+        if parsed_url.scheme.lower() not in ("http", "https") or not parsed_url.hostname:
+            raise Exception(f"extract_website_title(): Invalid website URL: {url}")
+
+
+        # Helper class: an HTML parser for the various ways of expressing a webpage title
+        class _TitleParser(HTMLParser):
+            # We are extending `HTMLParser` from the Python's standard library
+            def __init__(self):
+                super().__init__(convert_charrefs=True)
+
+                self.title_parts = []
+                self.meta_titles = {}
+                self.h1_parts = []
+
+                self.in_title = False
+                self.in_h1 = False
+
+                self.saw_title = False
+                self.saw_h1 = False
+
+
+            def handle_starttag(self, tag, attrs):
+
+                attrs = {k.lower(): v for k, v in attrs if k}
+
+                if tag == "title" and not self.saw_title:
+                    self.saw_title = True
+                    self.in_title = True
+
+                elif tag == "meta":
+                    key = (
+                        attrs.get("property")
+                        or attrs.get("name")
+                        or ""
+                    ).strip().lower()
+
+                    if key in {"og:title", "twitter:title", "title"}:
+                        content = attrs.get("content") or ""
+
+                        if content.strip() and key not in self.meta_titles:
+                            self.meta_titles[key] = content
+
+                elif tag == "h1" and not self.saw_h1:
+                    self.saw_h1 = True
+                    self.in_h1 = True
+
+
+            def handle_endtag(self, tag):
+
+                if tag == "title":
+                    self.in_title = False
+
+                elif tag == "h1":
+                    self.in_h1 = False
+
+
+            def handle_data(self, data):
+
+                if self.in_title:
+                    self.title_parts.append(data)
+
+                if self.in_h1:
+                    self.h1_parts.append(data)
+
+        # END of helper class
+
+
+        # Headers to make the request resemble a normal browser request
+        # (the values used below are up-to-date as of Dec. 2026)
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/159.0.0.0 Safari/537.36"
+            ),
+            "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "en-US,en;q=0.5"
+        }
+
+        # Retrieve a bounded portion of the webpage (to prevent unnecessarily large responses from being downloaded)
+        MAX_HTML_BYTES = 512 * 1024       # 512 KB
+        MAX_PDF_BYTES = 20 * 1024 * 1024  # 20 MB
+
+        body = bytearray()
+
+        try:
+            with requests.get(
+                url,
+                headers=headers,
+                timeout=(5, 15),
+                stream=True,
+                allow_redirects=True
+            ) as response:
+
+                #status_code = response.status_code
+                final_url = response.url
+                #content_type = response.headers.get("Content-Type", "")
+
+                content_type = (
+                    response.headers.get("Content-Type", "")
+                    .split(";")[0].strip().lower()
+                )
+
+                is_pdf = (
+                    content_type == "application/pdf"
+                    or urlsplit(response.url).path.lower().endswith(".pdf")
+                )
+
+                max_bytes = MAX_PDF_BYTES if is_pdf else MAX_HTML_BYTES
+
+
+                for chunk in response.iter_content(chunk_size=16 * 1024):
+                    if not chunk:
+                        continue
+
+                    remaining = max_bytes - len(body)
+                    body.extend(chunk[:remaining])
+
+                    if len(body) >= max_bytes:
+                        break
+
+        except requests.RequestException as ex:
+            raise Exception(
+                f"Unable to retrieve website at {url}: {ex}"
+            ) from ex
+
+
+        # Decode the downloaded HTML, respecting an explicitly specified
+        # character encoding when available
+
+        raw_body = bytes(body)
+
+
+        def normalize_title(value):
+            return re.sub(r"\s+", " ", value or "").strip()
+
+
+        title = ""
+
+        # Detect an ACTUAL PDF by its file signature.
+        # Do not rely on the URL extension alone: a URL ending in .pdf
+        # might actually return an HTML error or anti-bot page.
+        is_pdf = b"%PDF-" in raw_body[:1024]
+
+
+        if is_pdf:
+
+            import fitz
+
+            with fitz.open(stream=raw_body, filetype="pdf") as pdf:
+
+                # 1. Standard PDF metadata
+                metadata = pdf.metadata or {}
+                title = normalize_title(metadata.get("title"))
+
+                # 2. Fallback: first nonempty line of first page
+                if not title and pdf.page_count:
+                    lines = pdf[0].get_text("text").splitlines()
+
+                    title = next(
+                        (
+                            normalize_title(line).lstrip(" .·•-–—")
+                            for line in lines
+                            if normalize_title(line).strip(" .·•-–—")
+                        ),
+                        ""
+                    )
+
+        else:
+
+            # Decode HTML, respecting its declared character encoding.
+            if raw_body.startswith(b"\xef\xbb\xbf"):
+                encoding = "utf-8-sig"
+            else:
+                charset_match = re.search(
+                    r"\bcharset\s*=\s*[\"']?([\w.-]+)",
+                    content_type,
+                    re.IGNORECASE
+                )
+
+                if charset_match:
+                    encoding = charset_match.group(1)
+                else:
+                    charset_match = re.search(
+                        br"\bcharset\s*=\s*[\"']?([\w.-]+)",
+                        raw_body[:4096],
+                        re.IGNORECASE
+                    )
+
+                    encoding = (
+                        charset_match.group(1).decode("ascii")
+                        if charset_match else "utf-8"
+                    )
+
+            try:
+                page_html = raw_body.decode(encoding, errors="replace")
+            except LookupError:
+                page_html = raw_body.decode("utf-8", errors="replace")
+
+            # Parse HTML
+            parser = _TitleParser()
+            parser.feed(page_html)
+            parser.close()
+
+            # 1. Standard HTML title
+            title = normalize_title("".join(parser.title_parts))
+
+            # 2-4. Metadata alternatives
+            if not title:
+                for meta_name in ("og:title", "twitter:title", "title"):
+                    candidate = parser.meta_titles.get(meta_name, "")
+
+                    if candidate:
+                        title = normalize_title(candidate)
+                        if title:
+                            break
+
+            # 5. First H1
+            if not title:
+                title = normalize_title("".join(parser.h1_parts))
+
+
+        if not title:
+            raise Exception(
+                f"Unable to extract a title from website at {final_url}"
+            )
+
+        return title
 
 
 

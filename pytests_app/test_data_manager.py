@@ -246,7 +246,15 @@ def test_extract_website_title():
 
     print(DataManager.extract_website_title(url="facebook.com"))
     print(DataManager.extract_website_title(url="https://www.whitehouse.gov"))
-    print(DataManager.extract_website_title(url="www.math.toronto.edu/selick/B44.pdf"))
+
+    test_pdf_urls = ["https://chaosbook.org/chapters/ChaosBook.pdf",
+                     "www.math.toronto.edu/selick/B44.pdf",
+                     "https://cdn.mises.org/Chaos%20Theory_2.pdf"]
+
+    for item in test_pdf_urls:
+        print(DataManager.extract_website_title(url=item))
+
+    #print(DataManager.extract_website_title(url="https://www.biodyn.ro/course/literatura/Nonlinear_Dynamics_and_Chaos_2018_Steven_H._Strogatz.pdf"))
 
 
 
