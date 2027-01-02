@@ -30,7 +30,7 @@ class DocumentationGenerator:
         # Read in the python file
         n_chars_to_show = 400       # Number of initial characters in the file to show to the user
         try:
-            with open(full_filename, 'r') as fh:
+            with open(full_filename, 'r', encoding='utf-8') as fh:
                 file_contents = fh.read()
                 print(f"\n--- First {n_chars_to_show} bytes of uploaded file:\n{file_contents[:n_chars_to_show]}")
         except Exception:
