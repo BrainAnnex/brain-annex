@@ -222,8 +222,32 @@ class DocumentationGenerator:
             :                   Literal ":"
         '''
 
-        pattern_2 = R'.+?"""(.*?)"""'               # Match and capture (non-greedy) everything within the following pair of """
-        #   The .+? at the beginning = 1 or more characters (non-greedy).  Note: that required character is the preceding newline
+
+
+        # Match and capture (non-greedy) an optional class docstring
+        #       EXAMPLE 1:
+        '''
+                class MyClass:
+                    """
+                    My docstring to capture
+                    """
+        '''
+        #       EXAMPLE 2:
+        '''
+                class MyClassWithNoDocstring:
+                    def some_method(self):  # This represents what comes next; it is NOT captured by the pattern below
+                        pass
+        '''
+        pattern_2 = R'(?:\s+"""(.*?)""")?'
+        '''
+            (?:	        Start of a non-capturing group
+                \s+	        One or more whitespace characters (including newlines)
+                """"	    Literal triple double-quotes (starting the optional class docstring)
+                (.*?)	    Capture the docstring, non-greedily
+                """"	    Closing triple double-quotes
+            )?	        Make the entire group optional
+        '''
+
         pattern_B = pattern_1 + pattern_2
 
 

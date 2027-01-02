@@ -1,8 +1,8 @@
 from flask import Flask
 from configparser import ConfigParser
 from read_config import load_config_data
+from graphql_api_example import register_graphql_example
 from graphql_api import register_graphql
-from graphql_api_2 import register_graphql_2
 
 
 ### Import sub-modules making up this web app:
@@ -121,17 +121,18 @@ def create_app(db=None, test=False, config_override=None) -> Flask:
 
 
     # Mount GraphQL endpoints
+    print("GraphQL -")
     try:
-        url = register_graphql(app)           # For GraphQL tests
-        print("Test GraphQL endpoint is available at: ", url)
+        url = register_graphql_example(app)     # For GraphQL example endpoint
+        print("    Example endpoint is available at: ", url)
     except Exception as ex:
-        print("create_app(): Unable to start the test GraphQL endpoint.  Reason: ", ex)
+        print("    create_app(): Unable to start the example GraphQL endpoint.  Reason: ", ex)
 
     try:
-        url = register_graphql_2(app)         # For schema-based GraphQL endpoint
-        print("Schema-based GraphQL endpoint is available at: ", url)
+        url = register_graphql(app)             # For schema-based GraphQL endpoint
+        print("    Schema-based endpoint is available at: ", url)
     except Exception as ex:
-        print("*** WARNING ***  create_app(): Unable to start the universal GraphQL endpoint.  Reason: ", ex)
+        print("    *** WARNING ***  create_app(): Unable to start the universal GraphQL endpoint.  Reason: ", ex)
 
 
     return app
